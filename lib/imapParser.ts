@@ -409,8 +409,13 @@ export async function pollImapInbox(): Promise<PollImapResult> {
     await client.connect();
   } catch (connErr) {
     const errMsg = connErr instanceof Error ? connErr.message : String(connErr);
-    const errCode = (connErr as any)?.responseCode ?? (connErr as any)?.code ?? '';
-    const detail = errCode ? `${errMsg} [${errCode}]` : errMsg;
+    const failure = connErr as { authenticationFailed?: boolean; serverResponseCode?: string; responseCode?: string; code?: string; responseStatus?: string };
+    // Do not log the error object: it may include executed authentication commands.
+    const safeCode = (value: unknown) => typeof value === 'string' && /^[A-Z0-9_-]{1,60}$/i.test(value) ? value : '';
+    const codes = [failure.serverResponseCode, failure.responseCode, failure.code, failure.responseStatus].map(safeCode).filter(Boolean);
+    const detail = failure.authenticationFailed
+      ? `Accesso alla casella rifiutato dal server (autenticazione)${codes.length ? ` [${codes.join(', ')}]` : ''}. Verificare credenziali e autorizzazioni IMAP della casella.`
+      : `${errMsg}${codes.length ? ` [${codes.join(', ')}]` : ''}`;
     console.error(`[mail-inbox] connection failed host=${config.host} err=${detail}`);
     result.errors.push(`Connessione IMAP fallita: ${detail}`);
     return result;
